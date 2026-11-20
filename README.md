@@ -1,14 +1,12 @@
-# VuelaData - Módulo F7: API de Compensaciones y Pagos
+# API de pasajeros, compensaciones y pagos de VuelaData
 
 [![Python](https://img.shields.io/badge/Python-3.12+-blue.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.143+-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.1+-red.svg?logo=sqlalchemy&logoColor=white)](https://www.sqlalchemy.org/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791.svg?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg?logo=docker&logoColor=white)](https://www.docker.com/)
 [![uv](https://img.shields.io/badge/Package_Manager-uv-blueviolet.svg)](https://github.com/astral-sh/uv)
-[![Tests](<https://img.shields.io/badge/Tests-88%20Passed-brightgreen.svg>)]()
 
-Servicio web operacional REST perteneciente a la plataforma de datos de la aerolínea regional **VuelaData**. Este microservicio corresponde a la **Fuente F7**, encargada de la simulación de la pasarela de pagos asíncrona, el registro de incidencias y la gestión de compensaciones económicas a pasajeros.
+Servicio web operacional REST perteneciente a la plataforma de datos de la aerolínea regional **VuelaData**. Este microservicio corresponde a la **Fuente F7**, encargada de la simulación de la pasarela de pagos asíncrona, el registro de incidencias y la gestión de compensaciones económicas a pasajeros. La misma API incluye consultas de perfil, itinerarios, reservas y compensaciones para pasajeros (RF-06). [Documentación técnica y estado de AWS](https://vueladata.github.io/documentacion/docs/).
 
 El mismo repositorio contiene además los procesos en segundo plano de la plataforma, que comparten la imagen Docker de la API: **`worker_rds`** (consume eventos de RabbitMQ y los guarda en PostgreSQL/RDS), **`worker_lake`** (guarda los mensajes crudos en el Data Lake S3 Bronze), **`worker_notificaciones`** (envía los correos a los pasajeros) y el simulador de eventos **`simulate_stream.py`**.
 
@@ -16,8 +14,8 @@ El mismo repositorio contiene además los procesos en segundo plano de la plataf
 
 ## 📋 Historias de Usuario Cubiertas
 
-* **HU-04 – Configurar la Base del Backend Operativo y ORM:** Estructura modular con FastAPI, persistencia con SQLAlchemy 2.0 y driver `psycopg` contra el esquema `vueladata`. Modelado tipado con Pydantic.
-* **HU-05 – Implementar Endpoints CRUD y Documentación:** Operaciones CRUD completas para causas, reglas de compensación, compensaciones, pagos y eventos de pago. Documentación autogenerada OpenAPI/Swagger.
+* **HU-04 – Configurar la Base del Backend Operativo y ORM:** Estructura modular con FastAPI, persistencia con SQLAlchemy y driver `psycopg` contra el esquema `vueladata`. Modelado tipado con Pydantic.
+* **HU-05 – Implementar Endpoints CRUD y Documentación:** Operaciones CRUD para causas, reglas de compensación, compensaciones y pagos. Los eventos de pago tienen operaciones de registro y consulta. Documentación autogenerada OpenAPI/Swagger.
 * **HU-20 – Containerize Applications with Optimized Dockerfiles:** Imagen Docker optimizada (`python:3.12-slim`). Orquestación con `docker-compose.yml` (centralizada en el repositorio **`vueladata-orchestration`**). Ejecución segura bajo usuario `appuser`.
 * **HU-25 – Consumo confiable de mensajes (worker_rds):** Implementación de ACK y NACK para reencolar o descartar mensajes según la tipología del error.
 
@@ -39,7 +37,7 @@ El mismo repositorio contiene además los procesos en segundo plano de la plataf
 
 El entorno local completo (base de datos, RabbitMQ, servidor web y orquestación) se levanta utilizando el archivo `docker-compose.yml` provisto en el repositorio **`vueladata-orchestration`**. 
 
-Desde dicho repositorio, ejecuta:
+Clona API y Stream en carpetas vecinas de Orchestration, prepara el `.env` de Orchestration según su README y ejecuta desde ese repositorio.
 
 ```bash
 docker compose up -d --build
@@ -47,10 +45,10 @@ docker compose up -d --build
 
 ### Servicios expuestos:
 
-| Servicio             | Contenedor           | Puerto Local | Descripción                      |
+| Servicio             | Servicio de Compose           | Puerto Local | Descripción                      |
 | -------------------- | -------------------- | :----------: | --------------------------------- |
-| **API REST**         | `vueladata_f7_api`   |   `8000`   | Servidor FastAPI Uvicorn          |
-| **PostgreSQL**       | `vueladata_pg_dev`   |   `5433`   | Motor de base de datos relacional |
+| **API REST** | `vueladata-api` | `8000` | Servidor FastAPI con Uvicorn |
+| **PostgreSQL** | `postgres` | `POSTGRES_PORT` (por defecto `5432`) | Motor relacional |
 
 * **Documentación interactiva (Swagger UI):** [http://localhost:8000/docs](http://localhost:8000/docs)
 * **Verificación de conexión a BD:** [http://localhost:8000/health/db](http://localhost:8000/health/db)
@@ -75,7 +73,7 @@ uv sync
 Crea tu archivo `.env` utilizando `.env.example`. Las configuraciones de conexión a RabbitMQ y PostgreSQL deben apuntar a `localhost` si los puertos están expuestos en tu máquina.
 
 **Configuración de Colas (Workers vs Simulador):**
-El simulador publica por defecto en `q_rds_writer` y `q_lake_writer`. Asegúrate de que las variables `QUEUE_RDS` y `QUEUE_LAKE` en tu `.env` correspondan exactamente a estos nombres para asegurar el consumo en modo de desarrollo local.
+En Compose y AWS, los workers usan `q.rds_writer` y `q.lake_writer`. En ejecución directa, configura `QUEUE_RDS` y `QUEUE_LAKE` con los nombres exactos de las colas del broker. El script `simulate_stream.py` publica en `q_rds_writer` y `q_lake_writer` para su demostración local. El productor F4 tiene su propia `QUEUE_NAME`.
 
 ### 4. Iniciar el servidor
 ```bash
@@ -109,7 +107,7 @@ Cobertura de pruebas:
 | ------------------------ | :--------: | ------------------------------- | ---------------------------------------- | :-----------------------: |
 | **Health**         |  `GET`  | `/health`                     | Estado del contenedor de la API          |          `200`          |
 | **Health**         |  `GET`  | `/health/db`                  | Conectividad contra PostgreSQL           |     `200`, `503`     |
-| **Pasajeros**      |  `GET`  | `/pasajeros/{id}`             | Perfil del pasajero autenticado (RF-06)  | `200`, `401`, `403`, `404` |
+| **Pasajeros**      |  `GET`  | `/pasajeros/{id}`             | Perfil del pasajero (RF-06)  | `200`, `401`, `403`, `404` |
 | **Pasajeros**      |  `GET`  | `/pasajeros/{id}/itinerarios` | Reservas, vuelos, conexiones y reubicaciones | `200`, `401`, `403`, `404` |
 | **Pasajeros**      |  `GET`  | `/pasajeros/{id}/reservas`    | Alias de `/itinerarios`                  | `200`, `401`, `403`, `404` |
 | **Pasajeros**      |  `GET`  | `/pasajeros/{id}/compensaciones` | Compensaciones, pagos y notificaciones propias | `200`, `401`, `403`, `404` |
@@ -130,9 +128,15 @@ Cobertura de pruebas:
 
 ---
 
+En las consultas de pasajeros, `X-Pasajero-Id` declara la identidad que se compara con el recurso (RN-11). La API responde `401` si falta la cabecera y `403` si la identidad declarada no corresponde. El prototipo requiere una capa de autenticación que verifique esa identidad antes de usar datos reales.
+
+## Ingesta de eventos externos
+
+`worker_rds` reconoce `event_type=opensky_adsb` y `event_type=clima`, consulta los catálogos por ICAO24 e IATA y persiste los eventos resueltos. Los eventos externos que carecen de catálogo se publican en `q.rds_unresolved` antes del ACK. `worker_lake` guarda NDJSON de F2 y F3 en `bronze/events/opensky/` y `bronze/events/clima/`. Habilita `LOCAL_LAKE_FALLBACK=true` solo para una prueba local que necesite escritura a disco. [Contrato de Lambdas y replay](https://github.com/vueladata/vueladata-orchestration/tree/main/infrastructure/aws/lambdas).
+
 ## 📧 Notificaciones por Correo a Pasajeros (RabbitMQ + Gmail)
 
-Cuando sucede una interrupción de vuelo, `worker_rds` procesa el evento y emite un mensaje mediante un exchange `topic`. Posteriormente, `worker_notificaciones` envía correos a los afectados utilizando Gmail SMTP.
+Cuando sucede una interrupción de vuelo, `worker_rds` procesa el evento y publica en el exchange topic `vueladata.notificaciones`, con destino a `q.notificaciones_email`. Posteriormente, `worker_notificaciones` envía correos a los afectados utilizando Gmail SMTP.
 
 | Routing key | Cuándo lo publica `worker_rds` | `notificacion.tipo` |
 | --- | --- | --- |
